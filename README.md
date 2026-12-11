@@ -138,16 +138,6 @@ Le découpage est effectué au niveau des patients, et non des coupes, afin d'é
 
 La graine utilisée pour le découpage est fixée à 42.
 
-### Schémas du pipeline de données
-
-**Prétraitement : pipeline détaillé et commenté**
-
-![Pipeline de prétraitement commenté](docs/schemas/pipeline_pretraitement_BraTS_commente.png)
-
-**Découpage par patient, Datasets et DataLoaders**
-
-![Split, Datasets et DataLoaders](docs/schemas/schema_split_dataloaders_BraTS.png)
-
 ## 4. Architectures comparées
 
 | Modèle | Principe architectural | Paramètres |
