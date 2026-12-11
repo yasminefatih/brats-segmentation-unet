@@ -43,20 +43,6 @@ Les trois modèles sont proches (les écarts sont inférieurs à la variabilité
 3. **Entraînement** : perte BCE + Dice, AdamW (1e-3), planning cosinus, 15 epochs, lots de 16, précision mixte, meilleur modèle sélectionné sur la validation.
 4. **Évaluation** : Dice (cumulé et par patient), IoU, précision, rappel, spécificité, matrices de confusion.
 
-## Schémas explicatifs
-
-### 1. Prétraitement : pipeline détaillé et commenté
-
-![Pipeline de prétraitement commenté](docs/schemas/pipeline_pretraitement_BraTS_commente.png)
-
-### 2. Découpage par patient, Datasets et DataLoaders
-
-![Split, Datasets et DataLoaders](docs/schemas/schema_split_dataloaders_BraTS.png)
-
-### 3. Carte mentale du projet
-
-![Carte mentale du projet](docs/schemas/carte_mentale_BraTS.png)
-
 ## Structure du dépôt
 
 ```
