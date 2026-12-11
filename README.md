@@ -45,19 +45,15 @@ Les trois modèles sont proches (les écarts sont inférieurs à la variabilité
 
 ## Schémas explicatifs
 
-### 1. Prétraitement des données (vue simple)
-
-![Prétraitement des données BraTS 2020](docs/schemas/schema_pretraitement_BraTS_vertical.png)
-
-### 2. Prétraitement : pipeline détaillé et commenté
+### 1. Prétraitement : pipeline détaillé et commenté
 
 ![Pipeline de prétraitement commenté](docs/schemas/pipeline_pretraitement_BraTS_commente.png)
 
-### 3. Découpage par patient, Datasets et DataLoaders
+### 2. Découpage par patient, Datasets et DataLoaders
 
 ![Split, Datasets et DataLoaders](docs/schemas/schema_split_dataloaders_BraTS.png)
 
-### 4. Carte mentale du projet
+### 3. Carte mentale du projet
 
 ![Carte mentale du projet](docs/schemas/carte_mentale_BraTS.png)
 
