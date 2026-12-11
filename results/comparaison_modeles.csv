@@ -1,0 +1,4 @@
+﻿Modèle;Paramètres (M);Temps train (min);Dice cumulé WT;Dice patient WT;IoU WT;Précision WT;Rappel WT;Spécificité WT;Dice cumulé TC;Dice patient TC;IoU TC;Précision TC;Rappel TC;Spécificité TC;Dice cumulé ET;Dice patient ET;IoU ET;Précision ET;Rappel ET;Spécificité ET
+U-Net;7,7634;23,06;0,9222;0.910 ± 0.073;0,8414;0,9323;0,8988;0,9967;0,8739;0.776 ± 0.282;0,7006;0,8204;0,7933;0,9968;0,8393;0.764 ± 0.245;0,6668;0,7868;0,7881;0,9971
+Attention U-Net;7,8521;27,27;0,9255;0.914 ± 0.064;0,8469;0,9274;0,9096;0,9963;0,8837;0.799 ± 0.263;0,7234;0,8239;0,8257;0,9965;0,8486;0.772 ± 0.241;0,6757;0,807;0,7855;0,9974
+U-Net++;9,16;79,7;0,9272;0.914 ± 0.068;0,8471;0,9287;0,909;0,9965;0,8908;0.811 ± 0.247;0,7354;0,8254;0,8259;0,9969;0,85;0.765 ± 0.263;0,6728;0,7794;0,7835;0,9973

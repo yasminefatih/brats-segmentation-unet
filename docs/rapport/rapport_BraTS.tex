@@ -1,0 +1,230 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage{amsmath}
+\usepackage{caption}
+\usepackage{microtype}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{4pt}
+
+\title{\textbf{Segmentation d'images médicales BraTS\\[2pt] Comparaison de trois architectures : U-Net, Attention U-Net et U-Net++}\\[6pt]\large Tâche 3 -- Compte rendu}
+\author{Yasmine\\ Master Big Data et Systèmes Intelligents (BDSI)\\ FSDM Fès -- Université Sidi Mohamed Ben Abdellah}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Ce compte rendu présente la segmentation automatique de tumeurs cérébrales à partir d'IRM multimodales du jeu de données BraTS~2020. Trois architectures de segmentation, le U-Net, l'Attention U-Net et le U-Net++, sont entraînées dans des conditions strictement identiques puis comparées sur un jeu de test de 55 patients, avec le coefficient de Dice, l'IoU, la précision, le rappel, la spécificité et les matrices de confusion. Les trois modèles obtiennent des performances proches (Dice par patient sur la tumeur entière $\approx 0{,}91$). Le U-Net++ est le meilleur sur le noyau tumoral, mais l'Attention U-Net offre le meilleur compromis entre performance et coût de calcul.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%------------------------------------------------------------
+\section{Introduction}
+La segmentation des tumeurs cérébrales sur IRM consiste à attribuer à chaque pixel une classe (fond ou sous-région tumorale). C'est une étape clé pour le diagnostic, la planification d'un traitement et le suivi des patients, mais le tracé manuel est long et variable d'un expert à l'autre. Les réseaux de neurones convolutifs de type encodeur-décodeur, et en particulier le U-Net, constituent aujourd'hui la référence pour cette tâche.
+
+\textbf{Objectif.} Segmenter les sous-régions tumorales du jeu BraTS et comparer trois architectures de segmentation (U-Net, Attention U-Net, U-Net++) sur les mêmes données, avec les mêmes hyperparamètres, afin que la comparaison soit équitable.
+
+%------------------------------------------------------------
+\section{Données et prétraitement}
+\subsection{Jeu de données}
+Les données proviennent du jeu BraTS~2020 (version Kaggle \texttt{awsaf49/brats20-dataset-training-validation}). Chaque patient dispose de quatre modalités IRM : FLAIR, T1, T1ce (T1 avec produit de contraste) et T2, ainsi que d'une segmentation manuelle d'expert avec les étiquettes 0 (fond), 1 (noyau nécrotique et non rehaussant), 2 (oedème) et 4 (tumeur rehaussante). Parmi les 494 dossiers trouvés, 369 patients disposent d'une segmentation de référence et sont utilisés.
+
+\subsection{Régions évaluées}
+Conformément au protocole BraTS, trois régions emboîtées sont segmentées, chacune par un canal de sortie indépendant (sigmoïde) :
+\begin{itemize}
+  \item \textbf{WT} (\emph{Whole Tumor}) : toutes les étiquettes tumorales (1, 2 et 4) ;
+  \item \textbf{TC} (\emph{Tumor Core}) : étiquettes 1 et 4 ;
+  \item \textbf{ET} (\emph{Enhancing Tumor}) : étiquette 4.
+\end{itemize}
+
+\subsection{Prétraitement}
+\begin{itemize}
+  \item Normalisation \emph{z-score} de chaque modalité, calculée sur les voxels non nuls (le cerveau) ;
+  \item sélection de 75 coupes axiales par patient (coupes 40 à 114), qui contiennent l'essentiel de la tumeur ;
+  \item recadrage central de $240\times240$ à $160\times160$ pixels ;
+  \item entrée du réseau : un tenseur de 4 canaux (les 4 modalités) de taille $160\times160$ ;
+  \item augmentation par symétries horizontale et verticale aléatoires (entraînement uniquement).
+\end{itemize}
+
+\subsection{Découpage des données}
+Le découpage est fait \textbf{par patient} (graine aléatoire fixée à 42), de sorte qu'aucun patient n'apparaît à la fois dans l'entraînement et dans le test, ce qui évite toute fuite d'information.
+
+\begin{table}[H]
+\centering
+\caption{Découpage des données.}
+\begin{tabular}{lrr}
+\toprule
+Ensemble & Patients & Coupes 2D \\
+\midrule
+Entraînement & 259 & 19\,425 \\
+Validation & 55 & 4\,125 \\
+Test & 55 & 4\,125 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%------------------------------------------------------------
+\section{Architectures comparées}
+Les trois modèles sont des réseaux encodeur-décodeur à 4 niveaux de sous-échantillonnage, avec 32 filtres au premier niveau (32, 64, 128, 256, puis 512 au goulot).
+
+\begin{description}
+  \item[U-Net] Encodeur et décodeur symétriques reliés par des connexions de saut (\emph{skip connections}) qui concatènent les cartes de caractéristiques de même résolution. Chaque bloc comprend deux convolutions $3\times3$, une normalisation par lots et une ReLU.
+  \item[Attention U-Net] Identique au U-Net, mais chaque connexion de saut traverse une \emph{porte d'attention} additive qui pondère spatialement les caractéristiques de l'encodeur à l'aide du signal du décodeur, afin de mettre en avant les zones tumorales et d'atténuer le reste.
+  \item[U-Net++] Remplace les connexions de saut directes par des blocs convolutifs denses et imbriqués, qui réduisent l'écart sémantique entre encodeur et décodeur. Nous utilisons la version sans supervision profonde.
+\end{description}
+
+\begin{table}[H]
+\centering
+\caption{Taille et coût d'entraînement des modèles (GPU Tesla T4).}
+\begin{tabular}{lrrr}
+\toprule
+Modèle & Paramètres (M) & Temps / epoch (s) & Temps total (min) \\
+\midrule
+U-Net & 7{,}76 & 92 & 23 \\
+Attention U-Net & 7{,}85 & 109 & 27 \\
+U-Net++ & 9{,}16 & 319 & 80 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%------------------------------------------------------------
+\section{Protocole expérimental}
+\subsection{Entraînement}
+Les trois modèles sont entraînés dans des conditions identiques :
+\begin{itemize}
+  \item fonction de perte : entropie croisée binaire + perte de Dice (moyenne sur les 3 régions) ;
+  \item optimiseur AdamW, taux d'apprentissage initial $10^{-3}$, décroissance de poids $10^{-4}$, planification en cosinus ;
+  \item 15 epochs, taille de lot 16, précision mixte (AMP) ;
+  \item sélection du \textbf{meilleur point de contrôle} sur le Dice moyen de validation ;
+  \item même graine aléatoire et même découpage des patients pour les trois modèles.
+\end{itemize}
+
+\subsection{Métriques}
+Pour chaque région, on compte les vrais positifs (TP), faux positifs (FP), faux négatifs (FN) et vrais négatifs (TN) au niveau des pixels, puis on calcule :
+\begin{align*}
+\text{Dice} &= \frac{2\,TP}{2\,TP+FP+FN}, &
+\text{IoU} &= \frac{TP}{TP+FP+FN},\\[3pt]
+\text{Précision} &= \frac{TP}{TP+FP}, &
+\text{Rappel} &= \frac{TP}{TP+FN},\qquad
+\text{Spécificité} = \frac{TN}{TN+FP}.
+\end{align*}
+Deux modes d'agrégation sont utilisés sur le jeu de test :
+\begin{itemize}
+  \item le \textbf{Dice cumulé}, calculé sur tous les pixels de toutes les coupes (dominé par les grosses tumeurs) ;
+  \item les \textbf{métriques par patient}, calculées pour chaque patient puis moyennées (moyenne $\pm$ écart-type). Les patients dont la région est absente de la vérité terrain sont exclus du calcul de cette région.
+\end{itemize}
+La mesure par patient est la plus représentative de la performance clinique, car elle donne le même poids à chaque patient.
+
+%------------------------------------------------------------
+\section{Résultats}
+\subsection{Courbes d'entraînement}
+La figure~\ref{fig:courbes} montre l'évolution des pertes et du Dice moyen de validation. Les trois modèles convergent sans surapprentissage visible : la perte d'entraînement diminue régulièrement (autour de $0{,}11$ à la fin) et la perte de validation se stabilise autour de $0{,}32$. Le U-Net++ est le plus régulier et atteint le meilleur Dice de validation (environ $0{,}892$, contre $0{,}890$ pour l'Attention U-Net et $0{,}888$ pour le U-Net). Les courbes de validation du U-Net et de l'Attention U-Net sont plus irrégulières durant les premières epochs.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{courbes.png}
+\caption{Perte d'entraînement, perte de validation et Dice moyen de validation (WT/TC/ET) par epoch.}
+\label{fig:courbes}
+\end{figure}
+
+\subsection{Performances sur le jeu de test}
+\begin{table}[H]
+\centering
+\caption{Coefficient de Dice sur le jeu de test (55 patients). Le Dice par patient est donné en moyenne $\pm$ écart-type.}
+\label{tab:dice}
+\small
+\begin{tabular}{l ccc ccc}
+\toprule
+ & \multicolumn{3}{c}{Dice cumulé} & \multicolumn{3}{c}{Dice par patient} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Modèle & WT & TC & ET & WT & TC & ET \\
+\midrule
+U-Net & 0{,}922 & 0{,}874 & 0{,}839 & $0{,}910\pm0{,}073$ & $0{,}776\pm0{,}282$ & $0{,}764\pm0{,}245$ \\
+Attention U-Net & 0{,}926 & 0{,}884 & 0{,}849 & $0{,}914\pm0{,}064$ & $0{,}799\pm0{,}263$ & $0{,}772\pm0{,}241$ \\
+U-Net++ & \textbf{0{,}927} & \textbf{0{,}891} & \textbf{0{,}850} & $0{,}914\pm0{,}068$ & $0{,}811\pm0{,}247$ & $0{,}765\pm0{,}263$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Autres métriques par patient (moyennes sur le jeu de test).}
+\label{tab:autres}
+\small
+\begin{tabular}{ll ccc}
+\toprule
+Région & Métrique & U-Net & Attention U-Net & U-Net++ \\
+\midrule
+\multirow{4}{*}{WT} & IoU & 0{,}841 & 0{,}847 & 0{,}847 \\
+ & Précision & 0{,}932 & 0{,}927 & 0{,}929 \\
+ & Rappel & 0{,}899 & 0{,}910 & 0{,}909 \\
+ & Spécificité & 0{,}9967 & 0{,}9963 & 0{,}9965 \\
+\midrule
+\multirow{4}{*}{TC} & IoU & 0{,}701 & 0{,}723 & 0{,}735 \\
+ & Précision & 0{,}820 & 0{,}824 & 0{,}825 \\
+ & Rappel & 0{,}793 & 0{,}826 & 0{,}826 \\
+ & Spécificité & 0{,}9968 & 0{,}9965 & 0{,}9969 \\
+\midrule
+\multirow{4}{*}{ET} & IoU & 0{,}667 & 0{,}676 & 0{,}673 \\
+ & Précision & 0{,}787 & 0{,}807 & 0{,}779 \\
+ & Rappel & 0{,}788 & 0{,}786 & 0{,}784 \\
+ & Spécificité & 0{,}9971 & 0{,}9974 & 0{,}9973 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Matrices de confusion}
+La figure~\ref{fig:cm} présente, pour chaque modèle et chaque région, la matrice de confusion binaire calculée sur l'ensemble des pixels du jeu de test et normalisée par ligne (entre parenthèses : nombre de pixels).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.85\textwidth]{matrices_confusion.png}
+\caption{Matrices de confusion (région contre fond) sur le jeu de test, normalisées par ligne.}
+\label{fig:cm}
+\end{figure}
+
+Sur l'ensemble des pixels, le taux de vrais positifs (rappel) atteint environ $0{,}92$ pour WT avec l'Attention U-Net et le U-Net++ (contre $0{,}905$ pour le U-Net), $0{,}91$ pour TC (contre $0{,}881$ pour le U-Net) et $0{,}89$ pour ET avec les trois modèles. Le taux de faux positifs reste très faible ($\leq 0{,}4\,\%$), car le fond est largement majoritaire.
+
+\subsection{Exemples qualitatifs}
+La figure~\ref{fig:pred} compare la vérité terrain aux prédictions des trois modèles sur deux coupes du jeu de test (vert : oedème, bleu : noyau tumoral, rouge : tumeur rehaussante).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{predictions.png}
+\caption{Exemples de segmentation : image FLAIR, vérité terrain et prédictions des trois modèles.}
+\label{fig:pred}
+\end{figure}
+
+Sur la deuxième coupe (ligne du bas), les trois modèles reproduisent fidèlement la forme de la tumeur et de ses trois sous-régions. La première coupe (ligne du haut) est en revanche un \textbf{cas d'échec} commun aux trois architectures : la vérité terrain montre un noyau central (bleu) entouré d'un fin anneau rehaussant (rouge), alors que les modèles prédisent toute la lésion comme tumeur rehaussante. Ils ne distinguent donc pas le centre non rehaussant de l'anneau, et l'oedème périphérique est presque entièrement manqué. Ce type d'erreur sur des tumeurs atypiques explique en partie les écarts-types élevés sur TC et ET.
+
+%------------------------------------------------------------
+\section{Discussion}
+\paragraph{Comparaison des modèles.} Les trois architectures obtiennent des résultats très proches. Pour WT, le Dice par patient est de $0{,}910$ (U-Net) contre $0{,}914$ pour les deux autres. Pour TC, le U-Net++ est le meilleur ($0{,}811$), devant l'Attention U-Net ($0{,}799$) et le U-Net ($0{,}776$). Pour ET, les trois modèles sont équivalents ($0{,}764$ à $0{,}772$). Les écarts entre modèles (moins de 4 points) sont bien inférieurs aux écarts-types entre patients (de $0{,}06$ à $0{,}28$) : avec un seul découpage et une seule graine, nous ne pouvons pas affirmer qu'un modèle domine nettement les autres. La tendance reste cohérente : l'Attention U-Net et le U-Net++ améliorent légèrement le rappel sur WT et TC par rapport au U-Net.
+
+\paragraph{Difficulté des régions.} WT est la région la mieux segmentée (Dice $\approx 0{,}91$, écart-type faible), car elle est la plus grande et la plus contrastée en FLAIR. TC et ET sont plus petites, plus hétérogènes et ont des contours plus ambigus : leur Dice par patient est plus faible ($0{,}76$ à $0{,}81$) et très variable ($\sigma \approx 0{,}25$). Le Dice cumulé est systématiquement supérieur au Dice par patient, car il est dominé par les grosses tumeurs ; il faut donc privilégier la mesure par patient pour juger la qualité réelle.
+
+\paragraph{Précision et rappel.} Sur WT, la précision ($\approx 0{,}93$) est supérieure au rappel ($\approx 0{,}90$ à $0{,}91$) : les modèles ont une légère tendance à sous-segmenter. Pour ET, précision et rappel sont équilibrés ($\approx 0{,}78$ à $0{,}81$). La spécificité, proche de $0{,}997$ pour tous les modèles, est peu informative, car le fond représente la quasi-totalité des pixels.
+
+\paragraph{Coût de calcul.} L'Attention U-Net ajoute seulement $0{,}09$~M de paramètres au U-Net ($+17\,\%$ de temps d'entraînement). Le U-Net++ ajoute $1{,}4$~M de paramètres et multiplie le temps d'entraînement par $3{,}5$ environ ($80$ min contre $23$ min), à cause de ses connexions denses imbriquées, pour un gain d'environ un point de Dice.
+
+\paragraph{Limites.} (i) Un seul découpage et une seule graine, sans test statistique ; (ii) modèles 2D qui n'exploitent pas le contexte 3D entre coupes ; (iii) 15 epochs seulement : les courbes de validation montrent que les modèles n'ont pas totalement convergé ; (iv) les coupes extrêmes du volume (hors des coupes 40 à 114) ne sont pas segmentées ; (v) les cas atypiques, comme celui de la figure~\ref{fig:pred}, restent mal gérés.
+
+\paragraph{Pistes d'amélioration.} Entraînement plus long, augmentations plus riches (rotations, intensité), modèles 3D ou 2,5D, perte pondérée par région, supervision profonde pour le U-Net++, post-traitement par composantes connexes et validation croisée sur plusieurs découpages.
+
+%------------------------------------------------------------
+\section{Conclusion}
+Trois architectures de segmentation (U-Net, Attention U-Net, U-Net++) ont été entraînées et évaluées dans les mêmes conditions sur BraTS~2020. Elles atteignent un Dice par patient d'environ $0{,}91$ sur la tumeur entière, $0{,}78$ à $0{,}81$ sur le noyau tumoral et $0{,}76$ à $0{,}77$ sur la tumeur rehaussante. Le U-Net++ est le plus précis sur TC, mais son gain d'environ un point de Dice ne compense pas un temps d'entraînement multiplié par plus de trois. \textbf{L'Attention U-Net offre le meilleur compromis entre performance et coût de calcul} dans ce cadre. Les principales difficultés restent la segmentation des petites sous-régions (TC, ET) et des tumeurs atypiques.
+
+\end{document}

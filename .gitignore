@@ -1,0 +1,16 @@
+# Données et modèles lourds (ne pas mettre sur GitHub)
+cache/
+*.npy
+*.pt
+*.nii
+*.nii.gz
+# Python / Jupyter
+__pycache__/
+.ipynb_checkpoints/
+# LaTeX
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
